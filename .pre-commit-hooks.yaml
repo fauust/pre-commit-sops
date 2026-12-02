@@ -3,4 +3,3 @@
   name: Check SOPS Encryption Compliance
   entry: check_sops
   language: script
-  pass_filenames: true

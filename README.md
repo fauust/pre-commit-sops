@@ -11,10 +11,9 @@
 
 ```yaml
 - repo: https://github.com/fauust/pre-commit-sops
-  rev: v1.0
+  rev: v1.2
   hooks:
     - id: check-sops
-      name: check SOPS encryption compliance
       language: script
 ```
 

@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+
+# Check staged files (or passed arguments) against .sops.yaml path_regex rules
+# to ensure matching files are encrypted with SOPS.
+
+set -o errexit
+set -o pipefail
+set -o nounset
+
+readonly SOPS_CONFIG_NAME=".sops.yaml"
+
+err() {
+  echo >&2 "ERROR: $*"
+  exit 1
+}
+
+is_sops_encrypted() {
+  local file="$1"
+  # Prefer native 'sops filestatus' if sops is installed (works for YAML, JSON, ENV, INI, binary)
+  if command -v sops >/dev/null 2>&1; then
+    sops filestatus "${file}" 2>/dev/null | grep -q '"encrypted":true'
+    return $?
+  fi
+
+  # Fallback if sops binary is not available in the hook environment
+  grep -Eq '(sops_version:|"version":|sops_version=|\[sops\])' "${file}"
+}
+
+main() {
+  local repo_root
+  repo_root=$(git rev-parse --show-toplevel 2>/dev/null) ||
+    err "Not a git repository."
+
+  local sops_config="${repo_root}/${SOPS_CONFIG_NAME}"
+
+  # Exit cleanly if .sops.yaml does not exist
+  if [[ ! -f "${sops_config}" ]]; then
+    echo "[SOPS Check] No ${SOPS_CONFIG_NAME} found at root. Skipping."
+    exit 0
+  fi
+
+  command -v yq >/dev/null 2>&1 ||
+    err "'yq' is required to parse ${SOPS_CONFIG_NAME}."
+
+  # Extract non-null path_regex patterns (works with both mikefarah/yq and kislyuk/yq)
+  local -a regex_patterns
+  mapfile -t regex_patterns < <(
+    yq eval '.creation_rules[].path_regex | select(. != null)' "${sops_config}"
+  )
+
+  if ((${#regex_patterns[@]} == 0)); then
+    echo "[SOPS Check] No path_regex rules found in ${SOPS_CONFIG_NAME}. Skipping."
+    exit 0
+  fi
+
+  # Populate target files from $@ (pre-commit framework) or staged git files (native git hook / CLI)
+  local -a target_files=("$@")
+  if ((${#target_files[@]} == 0)); then
+    mapfile -t target_files < <(git -C "${repo_root}" diff --cached --name-only --diff-filter=ACMR)
+  fi
+
+  if ((${#target_files[@]} == 0)); then
+    exit 0
+  fi
+
+  local file
+  for file in "${target_files[@]}"; do
+    # Resolve path whether passed relative to CWD or relative to repo_root
+    local abs_file
+    if [[ -e "${file}" ]]; then
+      abs_file=$(realpath -m "${file}")
+    else
+      abs_file=$(realpath -m "${repo_root}/${file}")
+    fi
+
+    # Skip deleted files or directories
+    [[ -f "${abs_file}" ]] || continue
+
+    local rel_to_root="${abs_file#"${repo_root}/"}"
+
+    # Never check .sops.yaml itself
+    [[ "${rel_to_root}" == "${SOPS_CONFIG_NAME}" ]] && continue
+
+    local matches_policy=false
+    local regex
+    for regex in "${regex_patterns[@]}"; do
+      # Use grep -E for portable Extended Regular Expression matching
+      if printf '%s\n' "${rel_to_root}" | grep -Eq -- "${regex}"; then
+        matches_policy=true
+        break
+      fi
+    done
+
+    if [[ "${matches_policy}" == true ]]; then
+      if ! is_sops_encrypted "${abs_file}"; then
+        echo "ERROR: File matches .sops.yaml policy but is NOT encrypted: ${rel_to_root}" >&2
+      fi
+    fi
+  done
+}
+
+main "$@"

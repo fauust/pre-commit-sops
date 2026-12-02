@@ -1,0 +1,65 @@
+---
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-added-large-files
+      - id: check-case-conflict
+      - id: check-executables-have-shebangs
+      - id: check-merge-conflict
+      - id: check-yaml
+        name: check yaml files
+      - id: trailing-whitespace
+        name: check trailing whitespace
+        args: [--markdown-linebreak-ext=md]
+  - repo: https://github.com/adrienverge/yamllint.git
+    rev: v1.38.0
+    hooks:
+      - id: yamllint
+        name: check yaml files (yamllint)
+  - repo: https://github.com/codespell-project/codespell
+    rev: v2.4.3
+    hooks:
+      - id: codespell
+        name: check for common misspellings in text files
+        entry: codespell
+        language: python
+        types: [text]
+  - repo: local
+    hooks:
+      - id: docker-markdownlint
+        name: run markdownlint with docker
+        entry: markdownlint/markdownlint -r "~MD013"
+        language: docker_image
+        types: [markdown]
+      - id: docker-shell-shfmt
+        name: run shfmt with docker
+        entry: mvdan/shfmt:latest -d -i 2 -ci
+        language: docker_image
+        types: [shell]
+      - id: docker-shell-lint
+        name: run shellcheck with docker
+        language: docker_image
+        entry: koalaman/shellcheck:stable
+        types: [shell]
+      - id: docker-prettier
+        name: run prettier with docker
+        entry: tmknom/prettier:latest -l
+        language: docker_image
+        files: "\\.(\
+          css|less|scss\
+          |graphql|gql\
+          |html\
+          |js|jsx\
+          |json\
+          |md|markdown|mdown|mkdn\
+          |mdx\
+          |ts|tsx\
+          |vue\
+          |yaml|yml\
+          )$"
+      - id: docker-lychee
+        name: run lychee on markdown files with docker
+        entry: lycheeverse/lychee
+        language: docker_image
+        types: [markdown]

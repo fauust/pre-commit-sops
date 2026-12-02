@@ -14,7 +14,7 @@
   rev: v1.0
   hooks:
     - id: check-sops
-      name: check SOPS Encryption Compliance
+      name: check SOPS encryption compliance
       language: script
 ```
 
